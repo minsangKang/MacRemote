@@ -1,0 +1,7 @@
+.DS_Store
+xcuserdata/
+*.xcworkspace/
+MacRemote.xcodeproj/
+build/
+DerivedData/
+.build/

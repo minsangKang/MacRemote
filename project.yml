@@ -1,0 +1,72 @@
+name: MacRemote
+options:
+  bundleIdPrefix: com.klab
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+packages:
+  Citadel:
+    url: https://github.com/orlandos-nl/Citadel.git
+    from: 0.12.1
+targets:
+  # 맥미니에서 실행되는 메뉴바 헬퍼
+  MacRemoteHelper:
+    type: application
+    platform: macOS
+    sources:
+      - MacHelper
+      - Shared
+    info:
+      path: MacHelper/Info.plist
+      properties:
+        CFBundleDisplayName: MacRemote Helper
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+        LSUIElement: true
+        NSHumanReadableCopyright: ""
+        NSLocalNetworkUsageDescription: 아이폰의 MacRemote 앱과 연결하기 위해 로컬 네트워크를 사용합니다.
+        NSBonjourServices:
+          - _macremote._tcp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.klab.MacRemoteHelper
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        COMBINE_HIDPI_IMAGES: YES
+
+  # 아이폰 리모컨 앱
+  MacRemote:
+    type: application
+    platform: iOS
+    sources:
+      - iOSApp
+      - Shared
+    dependencies:
+      - package: Citadel
+    info:
+      path: iOSApp/Info.plist
+      properties:
+        CFBundleDisplayName: MacRemote
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSLocalNetworkUsageDescription: 같은 Wi-Fi에 있는 맥을 찾아 제어하기 위해 로컬 네트워크를 사용합니다.
+        NSBonjourServices:
+          - _macremote._tcp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.klab.MacRemote
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        # 아이폰 실기기 설치 시 Xcode에서 본인 Apple ID 팀을 선택하세요
+        DEVELOPMENT_TEAM: ""

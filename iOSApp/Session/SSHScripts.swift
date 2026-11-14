@@ -1,0 +1,158 @@
+import Foundation
+
+/// SSH 방식에서 맥에 보내는 셸 스크립트와 결과 파싱.
+/// 맥 준비물: 원격 로그인 켜기, `brew install m1ddc`, (DDC가 안 되는 모니터용) BetterDisplay + betterdisplaycli
+enum SSHScripts {
+    /// 비대화형 SSH에는 Homebrew 경로가 없으므로 직접 추가한다
+    private static let prelude = """
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    D="$HOME/.macremote"
+    mkdir -p "$D"
+    """
+
+    /// 로그인 셸(zsh)과 상관없이 /bin/sh로 실행되도록 감싼다
+    static func wrap(_ body: String) -> String {
+        "/bin/sh -c \(quote(prelude + "\n" + body))"
+    }
+
+    static func quote(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    // MARK: - 상태 읽기
+
+    static let state = wrap("""
+    echo "HOST=$(scutil --get ComputerName 2>/dev/null)"
+    echo "VOL=$(osascript -e 'output volume of (get volume settings)' 2>/dev/null)"
+    echo "MUTED=$(osascript -e 'output muted of (get volume settings)' 2>/dev/null)"
+    if [ -f "$D/sleep.pid" ] && kill -0 "$(cat "$D/sleep.pid")" 2>/dev/null; then
+      echo "SLEEPAT=$(cat "$D/sleep.at")"
+    fi
+    BD=0
+    command -v betterdisplaycli >/dev/null 2>&1 && BD=1
+    echo "BD=$BD"
+    m1ddc display list 2>/dev/null | while IFS= read -r line; do
+      uuid=$(printf '%s' "$line" | sed -n 's/.*(\\([0-9A-Fa-f-]*\\))$/\\1/p')
+      name=$(printf '%s' "$line" | sed -n 's/^\\[[0-9]*\\] \\(.*\\) ([0-9A-Fa-f-]*)$/\\1/p')
+      [ -z "$uuid" ] && continue
+      cur=$(m1ddc display "$uuid" get luminance 2>/dev/null)
+      max=$(m1ddc display "$uuid" max luminance 2>/dev/null)
+      bd=""
+      [ "$BD" = 1 ] && bd=$(betterdisplaycli get --name="$name" --brightness 2>/dev/null)
+      echo "DISPLAY=$uuid|$name|$cur|$max|$bd"
+    done
+    exit 0
+    """)
+
+    struct ParsedDisplay {
+        var info: DisplayInfo
+        /// DDC 최대값 (보통 100)
+        var maxValue: Int
+    }
+
+    static func parseState(_ output: String) -> (state: RemoteState, displays: [ParsedDisplay]) {
+        var values: [String: String] = [:]
+        var displays: [ParsedDisplay] = []
+
+        for line in output.split(separator: "\n").map(String.init) {
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let key = String(line[..<eq])
+            let value = String(line[line.index(after: eq)...]).trimmingCharacters(in: .whitespaces)
+            if key == "DISPLAY" {
+                if let display = parseDisplay(value) { displays.append(display) }
+            } else {
+                values[key] = value
+            }
+        }
+
+        let volume = Int(values["VOL"] ?? "").map { Double($0) / 100 }
+        let muted: Bool? = values["MUTED"].flatMap { $0 == "true" ? true : $0 == "false" ? false : nil }
+        let sleepAt = TimeInterval(values["SLEEPAT"] ?? "").map { Date(timeIntervalSince1970: $0) }
+
+        let state = RemoteState(
+            macName: values["HOST"] ?? "Mac",
+            displays: displays.map(\.info),
+            volume: volume,
+            muted: muted,
+            outputDeviceName: nil,
+            scheduledSleep: sleepAt
+        )
+        return (state, displays)
+    }
+
+    private static func parseDisplay(_ value: String) -> ParsedDisplay? {
+        let parts = value.split(separator: "|", omittingEmptySubsequences: false).map {
+            String($0).trimmingCharacters(in: .whitespaces)
+        }
+        guard parts.count >= 5, !parts[0].isEmpty else { return nil }
+        let uuid = parts[0], name = parts[1]
+
+        // DDC 읽기 성공 → ddc
+        if let current = Int(parts[2]) {
+            let maxValue = Int(parts[3]).flatMap { $0 > 0 ? $0 : nil } ?? 100
+            let info = DisplayInfo(id: uuid, name: name, method: .ddc, brightness: Double(current) / Double(maxValue))
+            return ParsedDisplay(info: info, maxValue: maxValue)
+        }
+        // DDC 실패 + BetterDisplay 응답 → software (BetterDisplay가 처리)
+        if let brightness = parseBetterDisplayValue(parts[4]) {
+            return ParsedDisplay(info: DisplayInfo(id: uuid, name: name, method: .software, brightness: brightness), maxValue: 100)
+        }
+        return ParsedDisplay(info: DisplayInfo(id: uuid, name: name, method: .unavailable, brightness: 1), maxValue: 100)
+    }
+
+    /// "0.8" 또는 "80%" 형식 모두 0~1로 변환
+    private static func parseBetterDisplayValue(_ raw: String) -> Double? {
+        let isPercent = raw.hasSuffix("%")
+        guard let number = Double(raw.replacingOccurrences(of: "%", with: "")) else { return nil }
+        let value = isPercent || number > 1 ? number / 100 : number
+        return min(max(value, 0), 1)
+    }
+
+    // MARK: - 명령
+
+    static func setDDCBrightness(uuid: String, raw: Int) -> String {
+        wrap("m1ddc display \(quote(uuid)) set luminance \(raw)")
+    }
+
+    static func setSoftwareBrightness(name: String, value: Double) -> String {
+        let percent = Int((value * 100).rounded())
+        return wrap("betterdisplaycli set --name=\(quote(name)) --brightness=\(percent)%")
+    }
+
+    static func setVolume(_ value: Double) -> String {
+        let percent = Int((min(max(value, 0), 1) * 100).rounded())
+        return wrap("osascript -e 'set volume output volume \(percent)'")
+    }
+
+    static func setMute(_ muted: Bool) -> String {
+        wrap("osascript -e 'set volume output muted \(muted)'")
+    }
+
+    /// 출력이 SSH 응답으로 돌아올 시간을 주고 잠든다
+    static let sleepNow = wrap("(sleep 1; pmset sleepnow) >/dev/null 2>&1 &")
+
+    /// 벽시계 기준으로 기다렸다가 잠든다. 예약 시각을 2분 넘게 지나서 깨어난 경우엔 실행하지 않는다.
+    static func scheduleSleep(at date: Date) -> String {
+        let at = Int(date.timeIntervalSince1970)
+        return wrap("""
+        \(cancelBody)
+        cat > "$D/sleep.sh" <<'EOF'
+        AT="$1"; D="$2"
+        while [ "$(date +%s)" -lt "$AT" ]; do sleep 10; done
+        LATE=$(( $(date +%s) - AT ))
+        rm -f "$D/sleep.pid" "$D/sleep.at"
+        [ "$LATE" -le 120 ] && pmset sleepnow
+        EOF
+        nohup /bin/sh "$D/sleep.sh" \(at) "$D" >/dev/null 2>&1 &
+        echo $! > "$D/sleep.pid"
+        echo \(at) > "$D/sleep.at"
+        """)
+    }
+
+    private static let cancelBody = """
+    if [ -f "$D/sleep.pid" ]; then kill "$(cat "$D/sleep.pid")" 2>/dev/null; fi
+    rm -f "$D/sleep.pid" "$D/sleep.at"
+    """
+
+    static let cancelSleep = wrap(cancelBody)
+}

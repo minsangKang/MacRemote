@@ -1,0 +1,210 @@
+import SwiftUI
+
+/// 연결 방식과 상관없이 같은 제어 화면을 쓴다.
+struct ControlView: View {
+    @EnvironmentObject private var session: RemoteSession
+
+    var body: some View {
+        List {
+            statusSection
+            if let state = session.state {
+                displaySection(state)
+                volumeSection(state)
+                SleepSection(scheduled: state.scheduledSleep) { session.send($0) }
+            }
+        }
+        .refreshable { session.refresh() }
+    }
+
+    // MARK: - 연결 상태
+
+    private var statusSection: some View {
+        Section {
+            HStack(spacing: 10) {
+                Circle().fill(statusColor).frame(width: 10, height: 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(statusTitle).font(.subheadline.weight(.medium))
+                    if case let .failed(message) = session.status {
+                        Text(message).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                Text(session.mode.title)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
+            }
+            if case .failed = session.status {
+                Button("다시 연결") { session.reload() }
+            }
+        }
+    }
+
+    private var statusTitle: String {
+        switch session.status {
+        case .notConfigured: return "설정 필요"
+        case .connecting: return "연결 중…"
+        case .connected: return "연결됨"
+        case .failed: return "연결 안 됨"
+        }
+    }
+
+    private var statusColor: Color {
+        switch session.status {
+        case .connected: return .green
+        case .connecting: return .yellow
+        case .failed, .notConfigured: return .red
+        }
+    }
+
+    // MARK: - 디스플레이
+
+    private func displaySection(_ state: RemoteState) -> some View {
+        Section("디스플레이 밝기") {
+            if state.displays.isEmpty {
+                Text("조절할 수 있는 디스플레이가 없어요").foregroundStyle(.secondary)
+            }
+            ForEach(state.displays) { display in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(display.name).font(.body.weight(.medium))
+                        Spacer()
+                        MethodBadge(method: display.method)
+                    }
+                    HStack {
+                        Image(systemName: "sun.min")
+                        SyncedSlider(value: display.brightness) {
+                            session.send(.setBrightness(displayID: display.id, value: $0))
+                        }
+                        Image(systemName: "sun.max.fill")
+                    }
+                    .foregroundStyle(.secondary)
+                    .disabled(display.method == .unavailable)
+
+                    if let hint = hint(for: display.method) {
+                        Text(hint).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    private func hint(for method: BrightnessMethod) -> String? {
+        switch method {
+        case .software:
+            return "모니터 백라이트는 그대로 두고 화면만 어둡게 해요."
+        case .unavailable:
+            return "DDC가 응답하지 않아요. SSH 방식에서는 맥에 BetterDisplay와 betterdisplaycli를 설치하면 조절할 수 있어요."
+        case .native, .ddc:
+            return nil
+        }
+    }
+
+    // MARK: - 볼륨
+
+    private func volumeSection(_ state: RemoteState) -> some View {
+        Section {
+            if let volume = state.volume {
+                HStack(spacing: 12) {
+                    Button {
+                        session.send(.setMute(!(state.muted ?? false)))
+                    } label: {
+                        Image(systemName: state.muted == true ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .frame(width: 28)
+                    }
+                    .buttonStyle(.borderless)
+                    SyncedSlider(value: volume) { session.send(.setVolume($0)) }
+                    Text("\(Int((volume * 100).rounded()))")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 32, alignment: .trailing)
+                }
+            } else {
+                Text("현재 출력 장치는 볼륨을 조절할 수 없어요").foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("볼륨")
+        } footer: {
+            if let device = state.outputDeviceName { Text(device) }
+        }
+    }
+}
+
+/// 드래그하는 동안에는 서버에서 온 값으로 슬라이더가 튀지 않게 로컬 값을 우선한다.
+struct SyncedSlider: View {
+    let value: Double
+    let onChange: (Double) -> Void
+    @State private var editingValue: Double?
+
+    var body: some View {
+        Slider(
+            value: Binding(
+                get: { editingValue ?? value },
+                set: { newValue in
+                    editingValue = newValue
+                    onChange(newValue)
+                }
+            ),
+            in: 0...1,
+            onEditingChanged: { editing in
+                if !editing { editingValue = nil }
+            }
+        )
+    }
+}
+
+struct SleepSection: View {
+    let scheduled: Date?
+    let send: (RemoteCommand) -> Void
+
+    @State private var pickedTime = Calendar.current.date(byAdding: .hour, value: 1, to: Date()) ?? Date()
+    @State private var confirmSleepNow = false
+
+    var body: some View {
+        Section("잠자기") {
+            if let scheduled {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(scheduled.formatted(date: .omitted, time: .shortened))에 잠자기 예약됨")
+                        Text(scheduled, style: .relative).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("취소", role: .destructive) { send(.cancelSleep) }
+                        .buttonStyle(.borderless)
+                }
+            }
+
+            HStack {
+                ForEach([15, 30, 60], id: \.self) { minutes in
+                    Button("\(minutes)분 뒤") {
+                        send(.scheduleSleep(at: Date().addingTimeInterval(Double(minutes) * 60)))
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(maxWidth: .infinity)
+                }
+            }
+
+            HStack {
+                DatePicker("시각 지정", selection: $pickedTime, displayedComponents: .hourAndMinute)
+                Button("예약") { send(.scheduleSleep(at: nextOccurrence(of: pickedTime))) }
+                    .buttonStyle(.borderless)
+            }
+
+            Button("지금 잠자기", role: .destructive) { confirmSleepNow = true }
+                .confirmationDialog("맥을 지금 잠자기 상태로 바꿀까요?", isPresented: $confirmSleepNow, titleVisibility: .visible) {
+                    Button("잠자기", role: .destructive) { send(.sleepNow) }
+                } message: {
+                    Text("잠든 맥은 아이폰에서 깨울 수 없어요.")
+                }
+        }
+    }
+
+    /// 고른 시각이 이미 지났으면 다음 날 같은 시각으로 예약한다.
+    private func nextOccurrence(of time: Date) -> Date {
+        let calendar = Calendar.current
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        return calendar.nextDate(after: Date(), matching: parts, matchingPolicy: .nextTime) ?? time
+    }
+}
