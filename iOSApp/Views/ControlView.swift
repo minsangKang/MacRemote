@@ -125,8 +125,9 @@ struct ControlView: View {
         }
     }
 
-    // MARK: - 미디어
+    // MARK: - 미디어·화면
 
+    @ViewBuilder
     private var mediaSection: some View {
         Section {
             HStack(spacing: 12) {
@@ -146,6 +147,26 @@ struct ControlView: View {
             Text("미디어")
         } footer: {
             Text("맥 Chrome에서 보는 영상(넷플릭스, 유튜브 등)을 제어해요.")
+        }
+
+        Section {
+            HStack(spacing: 12) {
+                Button {
+                    session.send(.toggleFullscreen)
+                } label: {
+                    Label("전체화면", systemImage: "arrow.up.left.and.arrow.down.right").frame(maxWidth: .infinity)
+                }
+                Button {
+                    session.send(.moveWindowToNextScreen)
+                } label: {
+                    Label("모니터 이동", systemImage: "rectangle.2.swap").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+        } header: {
+            Text("화면")
+        } footer: {
+            Text("영상이 있는 Chrome 창의 전체화면을 켜고 끄거나 다음 모니터로 옮겨요.")
         }
     }
 }

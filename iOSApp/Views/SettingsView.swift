@@ -58,7 +58,8 @@ struct SettingsView: View {
                 Text("1. 시스템 설정 → 일반 → 공유 → 원격 로그인 켜기")
                 Text("2. 터미널에서 brew install m1ddc")
                 Text("3. (선택) DDC가 안 되는 모니터: BetterDisplay 실행 + brew install waydabber/betterdisplay/betterdisplaycli")
-                Text("4. (선택) 영상 재생·일시정지: Chrome → 보기 → 개발자 → Apple 이벤트의 JavaScript 허용")
+                Text("4. (선택) 영상 제어·모니터 이동: Chrome → 보기 → 개발자 → Apple 이벤트의 JavaScript 허용")
+                Text("5. (선택) 전체화면: 개인정보 보호 및 보안 → 손쉬운 사용에 /usr/libexec/sshd-keygen-wrapper 추가")
             }
             .font(.footnote)
             .foregroundStyle(.secondary)

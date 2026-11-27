@@ -44,4 +44,8 @@ enum RemoteCommand {
     case scheduleSleep(at: Date)
     case cancelSleep
     case media(MediaCommand)
+    /// 영상이 있는 Chrome 창의 전체화면을 켜거나 끈다
+    case toggleFullscreen
+    /// 영상이 있는 Chrome 창을 다음 모니터로 옮긴다
+    case moveWindowToNextScreen
 }

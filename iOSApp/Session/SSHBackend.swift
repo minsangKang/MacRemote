@@ -173,6 +173,10 @@ private actor Worker {
             return ("schedule", SSHScripts.cancelSleep)
         case let .media(command):
             return ("media", SSHScripts.media(command))
+        case .toggleFullscreen:
+            return ("window.fullscreen", SSHScripts.chromeWindow(.toggleFullscreen))
+        case .moveWindowToNextScreen:
+            return ("window.move", SSHScripts.chromeWindow(.moveToNextScreen))
         }
     }
 

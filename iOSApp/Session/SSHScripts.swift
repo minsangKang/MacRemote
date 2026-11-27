@@ -184,4 +184,76 @@ enum SSHScripts {
         exit 0
         """)
     }
+
+    // MARK: - 창
+
+    enum WindowAction: String {
+        case toggleFullscreen
+        case moveToNextScreen
+    }
+
+    /// 영상이 있는 Chrome 창(없으면 맨 앞 창)의 전체화면을 전환하거나 다음 모니터로 옮긴다.
+    /// 전체화면은 macOS 손쉬운 사용 권한(sshd-keygen-wrapper)이 필요하다.
+    static func chromeWindow(_ action: WindowAction) -> String {
+        wrap("""
+        osascript -l JavaScript >/dev/null 2>&1 <<'EOF'
+        ObjC.import("AppKit");
+        (function (action) {
+          var chrome = Application("Google Chrome");
+          if (!chrome.running()) return;
+          var wins = chrome.windows(), win = wins[0];
+          for (var i = 0; i < wins.length; i++) {
+            try { if (wins[i].activeTab().execute({ javascript: "!!document.querySelector('video')" })) { win = wins[i]; break; } } catch (e) {}
+          }
+          if (!win) return;
+
+          // 손쉬운 사용 쪽 창 제목은 "탭 제목 - 오디오 재생 - Chrome - 프로필"처럼 길어서 앞부분으로 찾는다
+          function axWindow() {
+            var name = win.name(), list = Application("System Events").processes["Google Chrome"].windows(), first = null;
+            for (var i = 0; i < list.length; i++) {
+              if (list[i].subrole() !== "AXStandardWindow") continue;
+              if (list[i].name().indexOf(name) === 0) return list[i];
+              if (!first) first = list[i];
+            }
+            return first;
+          }
+          function isFull() { var ax = axWindow(); return !!ax && ax.attributes["AXFullScreen"].value(); }
+          function setFull(on) { var ax = axWindow(); if (ax) ax.attributes["AXFullScreen"].value = on; }
+
+          if (action === "toggleFullscreen") { setFull(!isFull()); return; }
+
+          // NSScreen은 왼쪽 아래 원점, Chrome bounds는 주 모니터 왼쪽 위 원점
+          var list = $.NSScreen.screens, h0 = list.objectAtIndex(0).frame.size.height, screens = [];
+          for (var i = 0; i < list.count; i++) {
+            var f = list.objectAtIndex(i).frame, v = list.objectAtIndex(i).visibleFrame;
+            screens.push({
+              frame: { x: f.origin.x, y: h0 - (f.origin.y + f.size.height), w: f.size.width, h: f.size.height },
+              visible: { x: v.origin.x, y: h0 - (v.origin.y + v.size.height), w: v.size.width, h: v.size.height }
+            });
+          }
+          if (screens.length < 2) return;
+
+          // 전체화면 창은 옮길 수 없으므로 잠시 풀었다가 옮긴 뒤 다시 켠다
+          var wasFull = false;
+          try { wasFull = isFull(); } catch (e) {}
+          if (wasFull) { setFull(false); delay(1.5); }
+
+          var b = win.bounds(), cx = b.x + b.width / 2, cy = b.y + b.height / 2, cur = 0;
+          screens.forEach(function (s, i) {
+            var f = s.frame;
+            if (cx >= f.x && cx < f.x + f.w && cy >= f.y && cy < f.y + f.h) cur = i;
+          });
+          var from = screens[cur].visible, to = screens[(cur + 1) % screens.length].visible;
+          var w = Math.min(to.w, b.width * to.w / from.w), h = Math.min(to.h, b.height * to.h / from.h);
+          var x = to.x + (b.x - from.x) * to.w / from.w, y = to.y + (b.y - from.y) * to.h / from.h;
+          x = Math.max(to.x, Math.min(x, to.x + to.w - w));
+          y = Math.max(to.y, Math.min(y, to.y + to.h - h));
+          win.bounds = { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+
+          if (wasFull) { delay(0.5); setFull(true); }
+        })("\(action.rawValue)");
+        EOF
+        exit 0
+        """)
+    }
 }

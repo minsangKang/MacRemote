@@ -76,7 +76,7 @@ final class RemoteSession: ObservableObject {
             state.scheduledSleep = date
         case .cancelSleep:
             state.scheduledSleep = nil
-        case .sleepNow, .media:
+        case .sleepNow, .media, .toggleFullscreen, .moveWindowToNextScreen:
             return
         }
         self.state = state
