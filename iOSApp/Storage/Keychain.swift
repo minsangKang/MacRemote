@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// 페어링 코드·SSH 비밀번호 저장용
+/// SSH 비밀번호 저장용
 enum Keychain {
     private static let service = "com.klab.MacRemote"
 

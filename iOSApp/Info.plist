@@ -20,12 +20,8 @@
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_macremote._tcp</string>
-	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>같은 Wi-Fi에 있는 맥을 찾아 제어하기 위해 로컬 네트워크를 사용합니다.</string>
+	<string>같은 Wi-Fi에 있는 맥에 SSH로 접속하기 위해 로컬 네트워크를 사용합니다.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

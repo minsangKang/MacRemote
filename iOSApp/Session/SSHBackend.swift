@@ -3,8 +3,8 @@ import Foundation
 import NIOCore
 import NIOSSH
 
-/// 맥의 원격 로그인(SSH)으로 명령을 실행한다. 헬퍼 앱 없이 동작하지만 상태는 주기적으로 읽어온다.
-final class SSHBackend: RemoteBackend {
+/// 맥의 원격 로그인(SSH)으로 명령을 실행하고, 상태는 주기적으로 읽어온다.
+final class SSHBackend {
     var onState: ((RemoteState) -> Void)?
     var onStatus: ((ConnectionStatus) -> Void)?
 
@@ -24,6 +24,7 @@ final class SSHBackend: RemoteBackend {
         Task { await worker.stop() }
     }
 
+    /// 앱이 다시 활성화됐을 때 상태를 새로 가져온다
     func refresh() {
         Task { await worker.pollNow() }
     }
@@ -149,8 +150,6 @@ private actor Worker {
 
     private func script(for command: RemoteCommand) -> (String, String)? {
         switch command {
-        case .getState:
-            return nil
         case let .setBrightness(id, value):
             guard let display = displays[id] else { return nil }
             switch display.info.method {
@@ -159,7 +158,7 @@ private actor Worker {
                 return ("brightness.\(id)", SSHScripts.setDDCBrightness(uuid: id, raw: raw))
             case .software:
                 return ("brightness.\(id)", SSHScripts.setSoftwareBrightness(name: display.info.name, value: value))
-            case .native, .unavailable:
+            case .unavailable:
                 return nil
             }
         case let .setVolume(value):
@@ -172,6 +171,8 @@ private actor Worker {
             return ("schedule", SSHScripts.scheduleSleep(at: date))
         case .cancelSleep:
             return ("schedule", SSHScripts.cancelSleep)
+        case let .media(command):
+            return ("media", SSHScripts.media(command))
         }
     }
 

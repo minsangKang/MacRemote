@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// 연결 방식과 상관없이 같은 제어 화면을 쓴다.
 struct ControlView: View {
     @EnvironmentObject private var session: RemoteSession
 
@@ -10,6 +9,7 @@ struct ControlView: View {
             if let state = session.state {
                 displaySection(state)
                 volumeSection(state)
+                mediaSection
                 SleepSection(scheduled: state.scheduledSleep) { session.send($0) }
             }
         }
@@ -28,12 +28,6 @@ struct ControlView: View {
                         Text(message).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Spacer()
-                Text(session.mode.title)
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.quaternary, in: Capsule())
             }
             if case .failed = session.status {
                 Button("다시 연결") { session.reload() }
@@ -96,8 +90,8 @@ struct ControlView: View {
         case .software:
             return "모니터 백라이트는 그대로 두고 화면만 어둡게 해요."
         case .unavailable:
-            return "DDC가 응답하지 않아요. SSH 방식에서는 맥에 BetterDisplay와 betterdisplaycli를 설치하면 조절할 수 있어요."
-        case .native, .ddc:
+            return "DDC가 응답하지 않아요. 맥에 BetterDisplay와 betterdisplaycli를 설치하면 조절할 수 있어요."
+        case .ddc:
             return nil
         }
     }
@@ -128,6 +122,30 @@ struct ControlView: View {
             Text("볼륨")
         } footer: {
             if let device = state.outputDeviceName { Text(device) }
+        }
+    }
+
+    // MARK: - 미디어
+
+    private var mediaSection: some View {
+        Section {
+            HStack(spacing: 12) {
+                Button {
+                    session.send(.media(.play))
+                } label: {
+                    Label("재생", systemImage: "play.fill").frame(maxWidth: .infinity)
+                }
+                Button {
+                    session.send(.media(.pause))
+                } label: {
+                    Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+        } header: {
+            Text("미디어")
+        } footer: {
+            Text("맥 Chrome에서 보는 영상(넷플릭스, 유튜브 등)을 제어해요.")
         }
     }
 }

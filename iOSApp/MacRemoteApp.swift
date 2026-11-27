@@ -33,7 +33,7 @@ struct RootView: View {
                     ContentUnavailableView {
                         Label("연결할 맥을 설정해 주세요", systemImage: "desktopcomputer")
                     } description: {
-                        Text("헬퍼 앱 방식 또는 SSH 방식 중 하나를 골라 맥을 연결해요.")
+                        Text("맥의 원격 로그인(SSH) 정보를 입력해 연결해요.")
                     } actions: {
                         Button("설정 열기") { showSettings = true }
                             .buttonStyle(.borderedProminent)

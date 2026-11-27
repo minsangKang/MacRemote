@@ -155,4 +155,33 @@ enum SSHScripts {
     """
 
     static let cancelSleep = wrap(cancelBody)
+
+    // MARK: - 미디어
+
+    /// Chrome의 모든 탭에서 영상(넷플릭스, 유튜브 등)을 재생하거나 일시정지한다.
+    /// 재생은 한 번이라도 재생했던 영상만 이어서 재생한다.
+    /// 맥 준비물: Chrome → 보기 → 개발자 → 'Apple 이벤트의 JavaScript 허용'
+    static func media(_ command: MediaCommand) -> String {
+        let js: String
+        switch command {
+        case .pause:
+            js = "document.querySelectorAll('video').forEach(function(v){if(!v.paused)v.pause();})"
+        case .play:
+            js = "document.querySelectorAll('video').forEach(function(v){if(v.paused&&v.currentTime>0)v.play();})"
+        }
+        return wrap("""
+        osascript >/dev/null 2>&1 <<'EOF'
+        if application "Google Chrome" is running then
+        	tell application "Google Chrome"
+        		repeat with w in windows
+        			repeat with t in tabs of w
+        				execute t javascript "\(js)"
+        			end repeat
+        		end repeat
+        	end tell
+        end if
+        EOF
+        exit 0
+        """)
+    }
 }

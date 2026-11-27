@@ -1,42 +1,41 @@
 import Foundation
 
-/// 화면이 바라보는 상태. 설정된 연결 방식에 맞는 백엔드를 만들어 쓴다.
+enum ConnectionStatus: Equatable {
+    case notConfigured
+    case connecting
+    case connected
+    /// 연결이 끊겼거나 실패함 (맥이 잠들었을 때 포함)
+    case failed(String)
+
+    var isConnected: Bool { self == .connected }
+}
+
+/// 화면이 바라보는 상태. SSH 백엔드를 만들어 쓴다.
 @MainActor
 final class RemoteSession: ObservableObject {
-    @Published private(set) var mode: ConnectionMode = SettingsStore.mode
     @Published private(set) var state: RemoteState?
     @Published private(set) var status: ConnectionStatus = .notConfigured
 
-    private var backend: RemoteBackend?
+    private var backend: SSHBackend?
 
     init() {
         reload()
     }
 
-    var isConfigured: Bool {
-        switch mode {
-        case .helper: return SettingsStore.helper.isComplete
-        case .ssh: return SettingsStore.ssh.isComplete
-        }
-    }
+    var isConfigured: Bool { SettingsStore.ssh.isComplete }
 
-    /// 설정이 바뀌면 호출: 기존 연결을 끊고 새 방식으로 다시 연결한다.
+    /// 설정이 바뀌면 호출: 기존 연결을 끊고 다시 연결한다.
     func reload() {
         backend?.stop()
         backend = nil
         state = nil
-        mode = SettingsStore.mode
 
         guard isConfigured else {
             status = .notConfigured
             return
         }
 
-        let backend: RemoteBackend
-        switch mode {
-        case .helper: backend = HelperBackend(settings: SettingsStore.helper)
-        case .ssh: backend = SSHBackend(settings: SettingsStore.ssh)
-        }
+        let backend = SSHBackend(settings: SettingsStore.ssh)
         backend.onState = { [weak self] state in
             Task { @MainActor in self?.state = state }
         }
@@ -77,7 +76,7 @@ final class RemoteSession: ObservableObject {
             state.scheduledSleep = date
         case .cancelSleep:
             state.scheduledSleep = nil
-        case .getState, .sleepNow:
+        case .sleepNow, .media:
             return
         }
         self.state = state
