@@ -157,7 +157,7 @@ private actor Worker {
                 let raw = Int((min(max(value, 0), 1) * Double(display.maxValue)).rounded())
                 return ("brightness.\(id)", SSHScripts.setDDCBrightness(uuid: id, raw: raw))
             case .software:
-                return ("brightness.\(id)", SSHScripts.setSoftwareBrightness(name: display.info.name, value: value))
+                return ("brightness.\(id)", SSHScripts.setSoftwareBrightness(uuid: id, value: value))
             case .unavailable:
                 return nil
             }

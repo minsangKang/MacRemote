@@ -38,7 +38,8 @@ enum SSHScripts {
       cur=$(m1ddc display "$uuid" get luminance 2>/dev/null)
       max=$(m1ddc display "$uuid" max luminance 2>/dev/null)
       bd=""
-      [ "$BD" = 1 ] && bd=$(betterdisplaycli get --name="$name" --brightness 2>/dev/null)
+      # 모니터 이름은 m1ddc와 BetterDisplay가 다르게 부를 수 있어 UUID로 찾는다
+      [ "$BD" = 1 ] && bd=$(betterdisplaycli get --UUID="$uuid" --brightness 2>/dev/null)
       echo "DISPLAY=$uuid|$name|$cur|$max|$bd"
     done
     exit 0
@@ -114,9 +115,9 @@ enum SSHScripts {
         wrap("m1ddc display \(quote(uuid)) set luminance \(raw)")
     }
 
-    static func setSoftwareBrightness(name: String, value: Double) -> String {
+    static func setSoftwareBrightness(uuid: String, value: Double) -> String {
         let percent = Int((value * 100).rounded())
-        return wrap("betterdisplaycli set --name=\(quote(name)) --brightness=\(percent)%")
+        return wrap("betterdisplaycli set --UUID=\(quote(uuid)) --brightness=\(percent)%")
     }
 
     static func setVolume(_ value: Double) -> String {
