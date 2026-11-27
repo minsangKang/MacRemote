@@ -172,6 +172,8 @@ private actor Worker {
         case .cancelSleep:
             return ("schedule", SSHScripts.cancelSleep)
         case let .media(command):
+            // 앞뒤 이동은 누른 만큼 누적되도록 하나씩 실행한다
+            if case .seek = command { return ("seek.\(UUID().uuidString)", SSHScripts.media(command)) }
             return ("media", SSHScripts.media(command))
         case .toggleFullscreen:
             return ("window.fullscreen", SSHScripts.chromeWindow(.toggleFullscreen))

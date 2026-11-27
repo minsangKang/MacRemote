@@ -127,20 +127,26 @@ struct ControlView: View {
 
     // MARK: - 미디어·화면
 
+    /// 아이콘만 보이는 같은 너비의 버튼 (문구는 VoiceOver용)
+    private func mediaButton(_ title: String, icon: String, command: MediaCommand) -> some View {
+        Button {
+            session.send(.media(command))
+        } label: {
+            Image(systemName: icon)
+                .font(.title3)
+                .frame(maxWidth: .infinity, minHeight: 28)
+        }
+        .accessibilityLabel(title)
+    }
+
     @ViewBuilder
     private var mediaSection: some View {
         Section {
             HStack(spacing: 12) {
-                Button {
-                    session.send(.media(.play))
-                } label: {
-                    Label("재생", systemImage: "play.fill").frame(maxWidth: .infinity)
-                }
-                Button {
-                    session.send(.media(.pause))
-                } label: {
-                    Label("일시정지", systemImage: "pause.fill").frame(maxWidth: .infinity)
-                }
+                mediaButton("10초 뒤로", icon: "gobackward.10", command: .seek(-10))
+                mediaButton("재생", icon: "play.fill", command: .play)
+                mediaButton("일시정지", icon: "pause.fill", command: .pause)
+                mediaButton("10초 앞으로", icon: "goforward.10", command: .seek(10))
             }
             .buttonStyle(.bordered)
         } header: {

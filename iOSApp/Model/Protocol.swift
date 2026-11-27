@@ -33,6 +33,8 @@ struct RemoteState: Equatable {
 enum MediaCommand {
     case play
     case pause
+    /// 초 단위, 음수면 뒤로
+    case seek(Double)
 }
 
 /// 아이폰 → 맥

@@ -165,6 +165,8 @@ enum SSHScripts {
     static func media(_ command: MediaCommand) -> String {
         let js: String
         switch command {
+        case let .seek(seconds):
+            return seek(by: seconds)
         case .pause:
             js = "document.querySelectorAll('video').forEach(function(v){if(!v.paused)v.pause();})"
         case .play:
@@ -181,6 +183,41 @@ enum SSHScripts {
         		end repeat
         	end tell
         end if
+        EOF
+        exit 0
+        """)
+    }
+
+    /// 재생 중인 영상(없으면 한 번이라도 재생한 영상)을 앞뒤로 옮긴다.
+    /// 넷플릭스는 video.currentTime을 바꾸면 오류가 나므로 페이지에 script 태그를 넣어 자체 플레이어 API로 이동한다.
+    /// (Chrome의 execute javascript는 페이지와 분리된 공간에서 실행돼 netflix 전역 객체에 직접 접근할 수 없다)
+    private static func seek(by seconds: Double) -> String {
+        wrap("""
+        osascript -l JavaScript >/dev/null 2>&1 <<'EOF'
+        (function (delta) {
+          var chrome = Application("Google Chrome");
+          if (!chrome.running()) return;
+          var netflix = "(function(){try{var vp=netflix.appContext.state.playerApp.getAPI().videoPlayer;" +
+            "var p=vp.getVideoPlayerBySessionId(vp.getAllPlayerSessionIds()[0]);" +
+            "p.seek(Math.max(0,p.getCurrentTime()+" + (delta * 1000) + "));}catch(e){}})()";
+          function js(mode) {
+            return "(function(){" +
+              "var vs=[].slice.call(document.querySelectorAll('video')).filter(function(v){return v.currentTime>0&&(" + (mode === "any") + "||!v.paused);});" +
+              "if(!vs.length)return false;" +
+              "if(location.hostname.indexOf('netflix.com')>=0){var s=document.createElement('script');s.textContent=" + JSON.stringify(netflix) + ";document.documentElement.appendChild(s);s.remove();}" +
+              "else vs.forEach(function(v){v.currentTime=Math.max(0,v.currentTime+" + delta + ");});" +
+              "return true;})()";
+          }
+          ["playing", "any"].some(function (mode) {
+            var done = false;
+            chrome.windows().forEach(function (w) {
+              w.tabs().forEach(function (t) {
+                try { if (t.execute({ javascript: js(mode) })) done = true; } catch (e) {}
+              });
+            });
+            return done;
+          });
+        })(\(seconds));
         EOF
         exit 0
         """)
